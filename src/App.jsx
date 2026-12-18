@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Header from "./components/Header";
+import CreatePostForm from "./components/CreatePostForm";
 import NewsFeed from "./components/NewsFeed";
 import Footer from "./components/Footer";
 import { initialPosts } from "./data/posts";
@@ -9,8 +10,27 @@ function App() {
   const [showFeed, setShowFeed] = useState(true);
   console.log("Render App");
 
+  function handleAddPost(newPostData) {
+    const now = new Date();
+    const formattedTime = now.toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    const newPost = {
+      id: Date.now(),
+      author: newPostData.author,
+      topic: newPostData.topic,
+      time: formattedTime,
+      content: newPostData.content,
+      likes: 0,
+    };
+
+    setPosts((previous) => [newPost, ...previous]);
+  }
+
   function handleLike(id) {
-    setPosts(prev => prev.map(post =>
+    setPosts((previous) => previous.map((post) =>
       post.id === id ? { ...post, likes: post.likes + 1 } : post
     ));
   }
@@ -23,11 +43,12 @@ function App() {
     <>
       <Header />
       <main className="page">
+        <CreatePostForm onAddPost={handleAddPost} />
         <div className="toolbar">
           <button
             type="button"
             className="toggle-btn"
-            onClick={() => setShowFeed(prev => !prev)}
+            onClick={() => setShowFeed((previous) => !previous)}
             aria-expanded={showFeed}
             aria-controls="feed"
           >
