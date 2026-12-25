@@ -29,13 +29,13 @@ function validateForm(cleanAuthor, cleanContent) {
   return nextErrors;
 }
 
-function CreatePostForm({ onAddPost }) {
+function CreatePostForm({ onAddPost, sending }) {
   const [author, setAuthor] = useState("");
   const [topic, setTopic] = useState("React");
   const [content, setContent] = useState("");
   const [errors, setErrors] = useState({});
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     const cleanAuthor = sanitizeText(author);
@@ -47,7 +47,9 @@ function CreatePostForm({ onAddPost }) {
       return;
     }
 
-    onAddPost({ author: cleanAuthor, topic, content: cleanContent });
+    const added = await onAddPost({ author: cleanAuthor, topic, content: cleanContent });
+    if (!added) return;
+
     setAuthor("");
     setTopic("React");
     setContent("");
@@ -55,7 +57,7 @@ function CreatePostForm({ onAddPost }) {
   }
 
   return (
-    <section className="post-form-card" aria-labelledby="create-post-title">
+    <section id="create-post-form" className="post-form-card" aria-labelledby="create-post-title">
       <h2 id="create-post-title">Tạo bài viết mới</h2>
       <form onSubmit={handleSubmit} className="post-form" noValidate>
         <div className="form-group">
@@ -86,10 +88,9 @@ function CreatePostForm({ onAddPost }) {
             value={topic}
             onChange={(event) => setTopic(event.target.value)}
           >
-            <option value="React">React</option>
-            <option value="JavaScript">JavaScript</option>
-            <option value="UI/UX">UI/UX</option>
-            <option value="Chia sẻ học tập">Chia sẻ học tập</option>
+            <option value="Học tập">Học tập</option>
+            <option value="Công nghệ">Công nghệ</option>
+            <option value="Chia sẻ">Chia sẻ</option>
           </select>
         </div>
 
@@ -116,7 +117,9 @@ function CreatePostForm({ onAddPost }) {
           )}
         </div>
 
-        <button type="submit" className="submit-post-btn">Đăng bài</button>
+        <button type="submit" className="submit-post-btn" disabled={sending}>
+          {sending ? "Đang gửi..." : "Đăng bài"}
+        </button>
       </form>
     </section>
   );
