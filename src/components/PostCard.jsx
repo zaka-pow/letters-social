@@ -27,6 +27,18 @@ function PostCard({ post, onLike }) {
           <time dateTime={post.time}>{post.time}</time>
         </div>
         <p className="post-content">{content}</p>
+        {post.image && (
+          <img
+            className="post-image"
+            src={post.image}
+            alt={`Ảnh được chia sẻ trong bài viết của ${post.author}`}
+          />
+        )}
+        {post.location && (
+          <p className="post-location" aria-label="Bài viết có vị trí đính kèm">
+            📍 Có vị trí đính kèm
+          </p>
+        )}
         {isLongPost && (
           <button
             type="button"

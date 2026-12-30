@@ -6,6 +6,11 @@ import Footer from "./components/Footer";
 import { initialPosts } from "./data/posts";
 import { getPosts, sendPost } from "./services/postService";
 
+function mergeApiPosts(currentPosts, apiPosts) {
+  const existingIds = new Set(currentPosts.map((post) => post.id));
+  return [...currentPosts, ...apiPosts.filter((post) => !existingIds.has(post.id))];
+}
+
 function App() {
   const [posts, setPosts] = useState(initialPosts);
   const [showFeed, setShowFeed] = useState(true);
@@ -17,13 +22,8 @@ function App() {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
-
-  function addApiPosts(apiPosts) {
-    setPosts((current) => {
-      const existingIds = new Set(current.map((post) => post.id));
-      return [...current, ...apiPosts.filter((post) => !existingIds.has(post.id))];
-    });
-  }
+  const [selectedLocation, setSelectedLocation] = useState(null);
+  const [postLocation, setPostLocation] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -31,7 +31,8 @@ function App() {
     async function loadInitialPosts() {
       try {
         setError("");
-        addApiPosts(await getPosts(controller.signal));
+        const apiPosts = await getPosts(controller.signal);
+        setPosts((current) => mergeApiPosts(current, apiPosts));
       } catch (loadError) {
         if (loadError.name !== "AbortError") {
           setError(loadError.message);
@@ -51,7 +52,8 @@ function App() {
     setRefreshing(true);
     setError("");
     try {
-      addApiPosts(await getPosts());
+      const apiPosts = await getPosts();
+      setPosts((current) => mergeApiPosts(current, apiPosts));
     } catch (loadError) {
       setError(loadError.message);
     } finally {
@@ -90,10 +92,12 @@ function App() {
       topic: newPostData.topic,
       time: formattedTime,
       content: newPostData.content,
+      image: newPostData.image,
       likes: 0,
       isLiked: false,
       comments: [],
       source: "local",
+      location: postLocation,
     };
 
     setPosts((previous) => [newPost, ...previous]);
@@ -101,8 +105,15 @@ function App() {
     setShowFeed(true);
     setSelectedTopic("Tất cả");
     setLikedOnly(false);
+    setPostLocation(null);
     setSending(false);
     return true;
+  }
+
+  function useLocationForPost(location) {
+    setPostLocation(location);
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function handleLike(id) {
@@ -151,75 +162,135 @@ function App() {
             {showFeed ? "Ẩn bảng tin" : "Hiện bảng tin"}
           </button>
         </div>
-        {showForm && (
-          <>
-            {sendError && <p className="api-error" role="alert">{sendError}</p>}
-            <CreatePostForm
-              onAddPost={handleAddPost}
-              sending={sending}
-            />
-          </>
-        )}
-        {showFeed ? (
-          <>
-            <section className="api-controls" aria-label="Bài viết từ API">
-              <button
-                type="button"
-                className="toggle-btn"
-                onClick={handleReloadPosts}
-                disabled={loading || refreshing}
-              >
-                {refreshing ? "Đang tải lại..." : "Tải lại từ API"}
-              </button>
-              <span className="api-counts" aria-live="polite">
-                Bài API: {apiPostCount} · Bài cục bộ: {localPostCount}
-              </span>
-            </section>
-            {loading && <p className="api-status" role="status">Đang tải bài viết từ API...</p>}
-            {refreshing && <p className="api-status" role="status">Đang tải lại bài viết...</p>}
-            {error && <p className="api-error" role="alert">{error}. Đang dùng dữ liệu mẫu.</p>}
-            <section className="feed-filters" aria-label="Lọc bài viết">
-              <div className="filter-controls">
-                <label className="topic-filter" htmlFor="topic-filter">
-                  Chủ đề
-                  <select
-                    id="topic-filter"
-                    value={selectedTopic}
-                    onChange={(event) => setSelectedTopic(event.target.value)}
+        <div className="content-layout">
+          <aside className="sidebar sidebar-left" aria-label="Khám phá chủ đề">
+            <section className="sidebar-card">
+              <h2>Khám phá</h2>
+              <p className="sidebar-description">Chọn một chủ đề để lọc bảng tin.</p>
+              <div className="topic-tags">
+                {["Tất cả", "Học tập", "Công nghệ", "Chia sẻ"].map((topic) => (
+                  <button
+                    key={topic}
+                    type="button"
+                    className={`topic-tag${selectedTopic === topic ? " is-active" : ""}`}
+                    onClick={() => setSelectedTopic(topic)}
+                    aria-pressed={selectedTopic === topic}
                   >
-                    <option value="Tất cả">Tất cả</option>
-                    <option value="Học tập">Học tập</option>
-                    <option value="Công nghệ">Công nghệ</option>
-                    <option value="Chia sẻ">Chia sẻ</option>
-                  </select>
-                </label>
-                <label className="liked-filter">
-                  <input
-                    type="checkbox"
-                    checked={likedOnly}
-                    onChange={(event) => setLikedOnly(event.target.checked)}
-                  />
-                  Chỉ xem bài đã thích
-                </label>
-              </div>
-              <div className="filter-summary">
-                <span aria-live="polite">
-                  Đang hiển thị {filteredPosts.length}/{posts.length} bài viết
-                </span>
-                {hasActiveFilters && (
-                  <button type="button" className="clear-filters-btn" onClick={clearFilters}>
-                    Xóa bộ lọc
+                    {topic === "Tất cả" ? "# Tất cả" : `# ${topic}`}
                   </button>
-                )}
+                ))}
               </div>
             </section>
-            <NewsFeed posts={filteredPosts} onLike={handleLike} />
-          </>
-        ) : (
-          <p className="empty">Bảng tin đang ẩn. Chọn “Hiện bảng tin” để xem lại các bài viết.</p>
-        )}
+            <section className="sidebar-card sidebar-tip">
+              <span className="sidebar-icon" aria-hidden="true">✦</span>
+              <h2>Góc chia sẻ</h2>
+              <p>Bài viết hay sẽ giúp mọi người cùng học hỏi. Hãy chia sẻ điều bạn vừa khám phá!</p>
+            </section>
+          </aside>
+
+          <section className="feed-column" aria-label="Bảng tin lớp học">
+            {showForm && (
+              <>
+                {sendError && <p className="api-error" role="alert">{sendError}</p>}
+                <CreatePostForm
+                  onAddPost={handleAddPost}
+                  sending={sending}
+                  location={postLocation}
+                  onRemoveLocation={() => setPostLocation(null)}
+                />
+              </>
+            )}
+            {showFeed ? (
+              <>
+                <section className="api-controls" aria-label="Bài viết từ API">
+                  <button
+                    type="button"
+                    className="toggle-btn"
+                    onClick={handleReloadPosts}
+                    disabled={loading || refreshing}
+                  >
+                    {refreshing ? "Đang tải lại..." : "Tải lại từ API"}
+                  </button>
+                  <span className="api-counts" aria-live="polite">
+                    Bài API: {apiPostCount} · Bài cục bộ: {localPostCount}
+                  </span>
+                </section>
+                {loading && <p className="api-status" role="status">Đang tải bài viết từ API...</p>}
+                {refreshing && <p className="api-status" role="status">Đang tải lại bài viết...</p>}
+                {error && <p className="api-error" role="alert">{error}. Đang dùng dữ liệu mẫu.</p>}
+                <section className="feed-filters" aria-label="Lọc bài viết">
+                  <div className="filter-controls">
+                    <label className="topic-filter" htmlFor="topic-filter">
+                      Chủ đề
+                      <select
+                        id="topic-filter"
+                        value={selectedTopic}
+                        onChange={(event) => setSelectedTopic(event.target.value)}
+                      >
+                        <option value="Tất cả">Tất cả</option>
+                        <option value="Học tập">Học tập</option>
+                        <option value="Công nghệ">Công nghệ</option>
+                        <option value="Chia sẻ">Chia sẻ</option>
+                      </select>
+                    </label>
+                    <label className="liked-filter">
+                      <input
+                        type="checkbox"
+                        checked={likedOnly}
+                        onChange={(event) => setLikedOnly(event.target.checked)}
+                      />
+                      Chỉ xem bài đã thích
+                    </label>
+                  </div>
+                  <div className="filter-summary">
+                    <span aria-live="polite">
+                      Đang hiển thị {filteredPosts.length}/{posts.length} bài viết
+                    </span>
+                    {hasActiveFilters && (
+                      <button type="button" className="clear-filters-btn" onClick={clearFilters}>
+                        Xóa bộ lọc
+                      </button>
+                    )}
+                  </div>
+                </section>
+                <NewsFeed posts={filteredPosts} onLike={handleLike} />
+              </>
+            ) : (
+              <p className="empty">Bảng tin đang ẩn. Chọn “Hiện bảng tin” để xem lại các bài viết.</p>
+            )}
+          </section>
+
+          <aside className="sidebar sidebar-right" aria-label="Thông tin cộng đồng">
+            <section className="sidebar-card account-card">
+              <h2>Tài khoản của bạn</h2>
+              <div className="account-profile">
+                <span className="account-avatar" aria-hidden="true">TV</span>
+                <div className="account-details">
+                  <strong>Thành viên Letters</strong>
+                  <span>Tài khoản demo</span>
+                </div>
+              </div>
+             
+            </section>
+            <section className="sidebar-card stats-card">
+              <h2>Cộng đồng lớp</h2>
+              <div className="stat-row"><span>Tổng bài viết</span><strong>{posts.length}</strong></div>
+              <div className="stat-row"><span>Bài từ API</span><strong>{apiPostCount}</strong></div>
+              <div className="stat-row"><span>Bài thành viên</span><strong>{localPostCount}</strong></div>
+            </section>
+            <section className="sidebar-card sidebar-tip">
+              <span className="sidebar-icon" aria-hidden="true">📍</span>
+              <h2>Chia sẻ địa điểm</h2>
+              <p>Mở bản đồ ở cuối trang để chọn một địa điểm và đính kèm vào bài đăng của bạn.</p>
+            </section>
+          </aside>
+        </div>
       </main>
-      <Footer />
+      <Footer
+        selectedLocation={selectedLocation}
+        onLocationChange={setSelectedLocation}
+        onUseLocation={useLocationForPost}
+      />
     </>
   );
 }

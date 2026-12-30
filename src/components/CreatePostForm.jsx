@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 const MAX_CONTENT_LENGTH = 250;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 function sanitizeText(rawText) {
   return rawText
@@ -29,10 +30,12 @@ function validateForm(cleanAuthor, cleanContent) {
   return nextErrors;
 }
 
-function CreatePostForm({ onAddPost, sending }) {
+function CreatePostForm({ onAddPost, sending, location, onRemoveLocation }) {
   const [author, setAuthor] = useState("");
-  const [topic, setTopic] = useState("React");
+  const [topic, setTopic] = useState("Học tập");
   const [content, setContent] = useState("");
+  const [image, setImage] = useState("");
+  const [imageError, setImageError] = useState("");
   const [errors, setErrors] = useState({});
 
   async function handleSubmit(event) {
@@ -47,13 +50,44 @@ function CreatePostForm({ onAddPost, sending }) {
       return;
     }
 
-    const added = await onAddPost({ author: cleanAuthor, topic, content: cleanContent });
+    const added = await onAddPost({
+      author: cleanAuthor,
+      topic,
+      content: cleanContent,
+      image,
+    });
     if (!added) return;
 
     setAuthor("");
-    setTopic("React");
+    setTopic("Học tập");
     setContent("");
+    setImage("");
+    setImageError("");
     setErrors({});
+  }
+
+  function handleImageChange(event) {
+    const file = event.target.files?.[0];
+    setImageError("");
+    setImage("");
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setImageError("Vui lòng chọn một tệp hình ảnh.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE) {
+      setImageError("Ảnh không được vượt quá 5 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => setImage(reader.result);
+    reader.onerror = () => setImageError("Không thể đọc ảnh đã chọn. Vui lòng thử lại.");
+    reader.readAsDataURL(file);
   }
 
   return (
@@ -117,6 +151,30 @@ function CreatePostForm({ onAddPost, sending }) {
           )}
         </div>
 
+        <div className="form-group">
+          <label htmlFor="post-image">Ảnh bài viết (không bắt buộc)</label>
+          <input
+            id="post-image"
+            type="file"
+            accept="image/*"
+            onChange={handleImageChange}
+            aria-describedby={imageError ? "image-error" : "image-help"}
+          />
+          <small id={imageError ? "image-error" : "image-help"} className={imageError ? "error-text" : "form-help"}>
+            {imageError || "Chọn ảnh tối đa 5 MB."}
+          </small>
+          {image && (
+            <img className="post-image-preview" src={image} alt="Xem trước ảnh bài viết" />
+          )}
+        </div>
+        {location && (
+          <div className="attached-location">
+            <span>📍 Đã đính kèm vị trí: {location.lat.toFixed(5)}, {location.lng.toFixed(5)}</span>
+            <button type="button" className="clear-filters-btn" onClick={onRemoveLocation}>
+              Bỏ vị trí
+            </button>
+          </div>
+        )}
         <button type="submit" className="submit-post-btn" disabled={sending}>
           {sending ? "Đang gửi..." : "Đăng bài"}
         </button>
